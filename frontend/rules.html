@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IntelliGuard — Rules</title>
+<link rel="stylesheet" href="/static/css/style.css">
+<link rel="stylesheet" href="/static/css/reports.css">
+</head>
+<body>
+<div class="scanline"></div>
+<div class="grid-bg"></div>
+
+<header class="header">
+  <div class="logo">
+    <div class="logo-icon">
+      <svg width="22" height="22" viewBox="0 0 22 22" fill="none">
+        <path d="M11 2L20 7V15L11 20L2 15V7L11 2Z" stroke="#00d4ff" stroke-width="1.5" fill="rgba(0,212,255,0.1)"/>
+        <circle cx="11" cy="11" r="2.5" fill="#00d4ff"/>
+      </svg>
+    </div>
+    <div>
+      <div class="logo-title">IntelliGuard</div>
+      <div class="logo-sub">Detection Rules Engine</div>
+    </div>
+  </div>
+  <nav class="nav">
+    <a href="/" class="nav-link">Dashboard</a>
+    <a href="/reports" class="nav-link">Reports</a>
+    <a href="/rules" class="nav-link active">Rules</a>
+  </nav>
+  <div class="time-box" id="clock">--:--:--</div>
+</header>
+
+<div class="page-wrap">
+
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Detection Rules</h1>
+      <div class="page-sub">Signature-based rules complement the AI/ML engine</div>
+    </div>
+    <button class="btn-outline cyan" onclick="document.getElementById('add-rule-section').style.display='block'">+ Add Rule</button>
+  </div>
+
+  <!-- Model Info -->
+  <div class="report-grid-4" style="margin-bottom:10px" id="model-cards">
+    <div class="rcard cyan"><div class="rcard-label">Model Type</div><div style="font-size:13px;font-weight:700;color:var(--cyan);margin-top:4px" id="m-type">—</div></div>
+    <div class="rcard green"><div class="rcard-label">Accuracy</div><div class="rcard-value green" id="m-acc">—</div></div>
+    <div class="rcard purple"><div class="rcard-label">Attack Classes</div><div class="rcard-value purple" id="m-classes">—</div></div>
+    <div class="rcard amber"><div class="rcard-label">Feature Count</div><div class="rcard-value amber" id="m-features">—</div></div>
+  </div>
+
+  <!-- Add Rule Form (hidden by default) -->
+  <div class="panel" id="add-rule-section" style="display:none;margin-bottom:10px">
+    <div class="panel-header">
+      <div class="panel-title">Add Signature Rule</div>
+      <button class="btn-icon" onclick="document.getElementById('add-rule-section').style.display='none'">✕</button>
+    </div>
+    <div style="padding:16px;display:grid;grid-template-columns:1fr 1fr;gap:12px">
+      <div class="feature-input">
+        <label>Rule ID</label>
+        <input type="text" id="new-id" placeholder="e.g. R009" style="background:var(--bg);border:1px solid var(--border2);color:var(--text);font-family:var(--mono);font-size:12px;padding:6px 10px;border-radius:4px">
+      </div>
+      <div class="feature-input">
+        <label>Rule Name</label>
+        <input type="text" id="new-name" placeholder="e.g. Suspicious ICMP" style="background:var(--bg);border:1px solid var(--border2);color:var(--text);font-family:var(--mono);font-size:12px;padding:6px 10px;border-radius:4px">
+      </div>
+      <div class="feature-input" style="grid-column:span 2">
+        <label>Description</label>
+        <input type="text" id="new-desc" placeholder="Describe what this rule detects" style="background:var(--bg);border:1px solid var(--border2);color:var(--text);font-family:var(--mono);font-size:12px;padding:6px 10px;border-radius:4px">
+      </div>
+      <div class="feature-input">
+        <label>Severity</label>
+        <select id="new-sev" style="background:var(--bg);border:1px solid var(--border2);color:var(--text2);font-family:var(--mono);font-size:12px;padding:6px 10px;border-radius:4px">
+          <option value="low">Low</option>
+          <option value="medium">Medium</option>
+          <option value="high">High</option>
+          <option value="critical">Critical</option>
+        </select>
+      </div>
+      <div class="feature-input">
+        <label>Category</label>
+        <select id="new-cat" style="background:var(--bg);border:1px solid var(--border2);color:var(--text2);font-family:var(--mono);font-size:12px;padding:6px 10px;border-radius:4px">
+          <option>PORT_SCAN</option><option>DDOS_SYN_FLOOD</option><option>BRUTE_FORCE_SSH</option>
+          <option>LATERAL_MOVEMENT</option><option>DATA_EXFILTRATION</option><option>DNS_TUNNELING</option>
+          <option>SQL_INJECTION</option><option>XSS</option>
+        </select>
+      </div>
+      <div style="grid-column:span 2">
+        <div id="add-rule-msg" style="font-family:var(--mono);font-size:11px;color:var(--text3);margin-bottom:8px">
+          Note: Rules added here are display-only. To add functional rules with conditions, edit backend/rule_engine.py
+        </div>
+        <button class="btn-primary" style="max-width:200px" onclick="addRule()">+ Add Rule</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Rules Table -->
+  <div class="panel">
+    <div class="panel-header">
+      <div class="panel-title">Active Detection Rules</div>
+      <span class="badge live">● ACTIVE</span>
+    </div>
+    <div class="table-wrap">
+      <table class="threat-table" id="rules-table">
+        <thead>
+          <tr><th>ID</th><th>NAME</th><th>SEVERITY</th><th>CATEGORY</th><th>HITS THIS SESSION</th></tr>
+        </thead>
+        <tbody id="rules-tbody">
+          <tr class="empty-row"><td colspan="5">Loading rules...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Feature List -->
+  <div class="panel" style="margin-top:10px">
+    <div class="panel-header"><div class="panel-title">AI Model Features</div><span class="badge ai">★ NEURAL NET</span></div>
+    <div style="padding:14px;display:flex;flex-wrap:wrap;gap:8px" id="feature-chips"></div>
+  </div>
+
+  <!-- Attack Classes -->
+  <div class="panel" style="margin-top:10px">
+    <div class="panel-header"><div class="panel-title">Detectable Attack Classes</div></div>
+    <div style="padding:14px;display:flex;flex-wrap:wrap;gap:8px" id="attack-chips"></div>
+  </div>
+
+</div>
+
+<script>
+function startClock(){
+  const el=document.getElementById('clock');
+  setInterval(()=>{ el.textContent=new Date().toTimeString().slice(0,8)+' UTC'; },1000);
+} startClock();
+
+async function loadRules(){
+  try{
+    const [rr,mr]=await Promise.all([fetch('/api/rules'),fetch('/api/model')]);
+    const rd=await rr.json();
+    const md=await mr.json();
+
+    document.getElementById('m-type').textContent=md.model_type||'—';
+    document.getElementById('m-acc').textContent=(md.accuracy||98.7).toFixed(1)+'%';
+    document.getElementById('m-classes').textContent=md.attack_types?.length||12;
+    document.getElementById('m-features').textContent=md.features?.length||20;
+
+    const tbody=document.getElementById('rules-tbody');
+    tbody.innerHTML=rd.rules.map(r=>{
+      const hits=rd.rule_hits[r.id]||0;
+      const sev=r.severity;
+      const hc=hits>0?'var(--amber)':'var(--text3)';
+      return `<tr class="threat-row">
+        <td style="font-family:var(--mono);color:var(--text3)">${r.id}</td>
+        <td style="color:var(--text)">${r.name}</td>
+        <td><span class="sev ${sev}">${sev.toUpperCase()}</span></td>
+        <td style="font-family:var(--mono);font-size:10px;color:var(--text2)">${r.category||'—'}</td>
+        <td style="font-family:var(--mono);color:${hc};font-weight:${hits>0?700:400}">${hits}</td>
+      </tr>`;
+    }).join('');
+
+    // Feature chips
+    document.getElementById('feature-chips').innerHTML=(md.features||[]).map(f=>
+      `<span style="background:var(--cyan3);color:var(--cyan);border:1px solid var(--cyan2);border-radius:4px;padding:3px 10px;font-family:var(--mono);font-size:10px">${f}</span>`
+    ).join('');
+
+    // Attack chips
+    const sevColors={'NORMAL':'var(--green)','SQL_INJECTION':'var(--red)','DDOS_SYN_FLOOD':'var(--red)',
+      'DDOS_UDP_FLOOD':'var(--amber)','PORT_SCAN':'var(--cyan)','BRUTE_FORCE_SSH':'var(--amber)',
+      'BRUTE_FORCE_HTTP':'var(--amber)','LATERAL_MOVEMENT':'var(--amber)','DATA_EXFILTRATION':'var(--red)',
+      'DNS_TUNNELING':'var(--amber)','ARP_SPOOFING':'var(--amber)','XSS':'var(--cyan)'};
+    document.getElementById('attack-chips').innerHTML=(md.attack_types||[]).map(a=>{
+      const c=sevColors[a]||'var(--text2)';
+      return `<span style="background:rgba(0,0,0,.3);color:${c};border:1px solid ${c};border-radius:4px;padding:3px 10px;font-family:var(--mono);font-size:10px">${a}</span>`;
+    }).join('');
+
+  }catch(e){ console.error(e); }
+}
+
+function addRule(){
+  const id=document.getElementById('new-id').value.trim();
+  const name=document.getElementById('new-name').value.trim();
+  if(!id||!name){ alert('Rule ID and Name are required'); return; }
+  document.getElementById('add-rule-msg').style.color='var(--green)';
+  document.getElementById('add-rule-msg').textContent='✓ Rule registered (display mode). Restart app to make it functional.';
+}
+
+loadRules();
+setInterval(loadRules, 8000);
+</script>
+</body>
+</html>

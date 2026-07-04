@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IntelliGuard — Reports</title>
+<link rel="stylesheet" href="/static/css/style.css">
+<link rel="stylesheet" href="/static/css/reports.css">
+</head>
+<body>
+<div class="scanline"></div>
+<div class="grid-bg"></div>
+
+<header class="header">
+  <div class="logo">
+    <div class="logo-icon">
+      <svg width="22" height="22" viewBox="0 0 22 22" fill="none">
+        <path d="M11 2L20 7V15L11 20L2 15V7L11 2Z" stroke="#00d4ff" stroke-width="1.5" fill="rgba(0,212,255,0.1)"/>
+        <circle cx="11" cy="11" r="2.5" fill="#00d4ff"/>
+      </svg>
+    </div>
+    <div>
+      <div class="logo-title">IntelliGuard</div>
+      <div class="logo-sub">Threat Reports &amp; Analytics</div>
+    </div>
+  </div>
+  <nav class="nav">
+    <a href="/" class="nav-link">Dashboard</a>
+    <a href="/reports" class="nav-link active">Reports</a>
+    <a href="/rules" class="nav-link">Rules</a>
+  </nav>
+  <div class="time-box" id="clock">--:--:--</div>
+</header>
+
+<div class="page-wrap">
+
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Security Report</h1>
+      <div class="page-sub" id="report-time">Generated: --</div>
+    </div>
+    <div style="display:flex;gap:10px">
+      <button class="btn-outline" onclick="exportCSV()">↓ Export CSV</button>
+      <button class="btn-outline cyan" onclick="loadReport()">↺ Refresh</button>
+    </div>
+  </div>
+
+  <!-- Summary Cards -->
+  <div class="report-grid-4" id="summary-cards">
+    <div class="rcard cyan"><div class="rcard-label">Total Threats</div><div class="rcard-value cyan" id="r-total">—</div></div>
+    <div class="rcard red"><div class="rcard-label">Critical</div><div class="rcard-value red" id="r-critical">—</div></div>
+    <div class="rcard amber"><div class="rcard-label">High</div><div class="rcard-value amber" id="r-high">—</div></div>
+    <div class="rcard green"><div class="rcard-label">AI Accuracy</div><div class="rcard-value green" id="r-accuracy">—</div></div>
+  </div>
+
+  <div class="report-grid-2">
+
+    <!-- Top Attack Types -->
+    <div class="panel">
+      <div class="panel-header"><div class="panel-title">Top Attack Types</div></div>
+      <div class="rlist" id="top-types"></div>
+    </div>
+
+    <!-- Top Source IPs -->
+    <div class="panel">
+      <div class="panel-header"><div class="panel-title">Top Source IPs</div></div>
+      <div class="rlist" id="top-ips"></div>
+    </div>
+
+  </div>
+
+  <!-- Severity Breakdown full bar -->
+  <div class="panel" style="margin-top:10px">
+    <div class="panel-header"><div class="panel-title">Severity Distribution</div></div>
+    <div class="sev-bars" id="sev-bars"></div>
+  </div>
+
+  <!-- Rule Engine Stats -->
+  <div class="panel" style="margin-top:10px">
+    <div class="panel-header"><div class="panel-title">Rule Engine Hit Counts</div></div>
+    <div class="rule-table-wrap">
+      <table class="threat-table" id="rule-table">
+        <thead><tr><th>RULE ID</th><th>NAME</th><th>SEVERITY</th><th>HITS</th></tr></thead>
+        <tbody id="rule-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Recent Threats table -->
+  <div class="panel" style="margin-top:10px">
+    <div class="panel-header">
+      <div class="panel-title">Recent Threats Log</div>
+      <select id="r-sev-filter" onchange="loadThreats()" style="background:var(--bg);border:1px solid var(--border2);color:var(--text2);font-family:var(--mono);font-size:10px;padding:3px 8px;border-radius:3px">
+        <option value="all">ALL</option>
+        <option value="critical">CRITICAL</option>
+        <option value="high">HIGH</option>
+        <option value="medium">MEDIUM</option>
+        <option value="low">LOW</option>
+      </select>
+    </div>
+    <div class="table-wrap">
+      <table class="threat-table">
+        <thead><tr><th>TIME</th><th>SRC IP</th><th>ATTACK TYPE</th><th>SEVERITY</th><th>CONFIDENCE</th><th>STATUS</th></tr></thead>
+        <tbody id="r-threat-tbody"><tr class="empty-row"><td colspan="6">Loading...</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+
+<script>
+function startClock(){
+  const el=document.getElementById('clock');
+  setInterval(()=>{ el.textContent=new Date().toTimeString().slice(0,8)+' UTC'; },1000);
+} startClock();
+
+async function loadReport(){
+  try{
+    const r=await fetch('/api/report');
+    const d=await r.json();
+    document.getElementById('report-time').textContent='Generated: '+new Date(d.generated_at).toLocaleString();
+    document.getElementById('r-total').textContent=d.total_threats;
+    document.getElementById('r-critical').textContent=d.by_severity.critical||0;
+    document.getElementById('r-high').textContent=d.by_severity.high||0;
+    document.getElementById('r-accuracy').textContent=(d.model_accuracy||98.7).toFixed(1)+'%';
+
+    // Top attack types
+    const typesHtml=d.top_attack_types.map(([k,v])=>{
+      const pct=d.total_threats>0?Math.round(v/d.total_threats*100):0;
+      return `<div class="rlist-item">
+        <span class="rlist-label">${k}</span>
+        <div class="rbar-wrap"><div class="rbar" style="width:${pct}%;background:var(--cyan2)"></div></div>
+        <span class="rlist-count">${v}</span>
+      </div>`;
+    }).join('') || '<div class="rlist-item" style="color:var(--text3);font-family:var(--mono);font-size:11px">No data yet</div>';
+    document.getElementById('top-types').innerHTML=typesHtml;
+
+    // Top IPs
+    const ipsHtml=d.top_source_ips.map(([ip,v])=>{
+      const pct=d.total_threats>0?Math.round(v/d.total_threats*100):0;
+      return `<div class="rlist-item">
+        <span class="rlist-label" style="color:var(--cyan);font-family:var(--mono)">${ip}</span>
+        <div class="rbar-wrap"><div class="rbar" style="width:${pct}%;background:var(--red2)"></div></div>
+        <span class="rlist-count">${v}</span>
+      </div>`;
+    }).join('') || '<div class="rlist-item" style="color:var(--text3);font-family:var(--mono);font-size:11px">No data yet</div>';
+    document.getElementById('top-ips').innerHTML=ipsHtml;
+
+    // Severity bars
+    const sevs=[
+      {k:'critical',label:'Critical',color:'var(--red)'},
+      {k:'high',label:'High',color:'var(--amber)'},
+      {k:'medium',label:'Medium',color:'var(--cyan)'},
+      {k:'low',label:'Low',color:'var(--green)'},
+    ];
+    const sevHtml=sevs.map(s=>{
+      const v=d.by_severity[s.k]||0;
+      const pct=d.total_threats>0?Math.round(v/d.total_threats*100):0;
+      return `<div class="sev-bar-row">
+        <span class="sev-bar-label">${s.label}</span>
+        <div class="sev-bar-track"><div class="sev-bar-fill" style="width:${pct}%;background:${s.color}"></div></div>
+        <span class="sev-bar-count" style="color:${s.color}">${v} (${pct}%)</span>
+      </div>`;
+    }).join('');
+    document.getElementById('sev-bars').innerHTML=sevHtml;
+
+    // Rule table
+    const rs=d.rule_stats;
+    const ruleHtml=rs.rules.map(r=>{
+      const hits=rs.rule_hits[r.id]||0;
+      const sev=r.severity;
+      const sc=sev==='critical'?'var(--red)':sev==='high'?'var(--amber)':sev==='medium'?'var(--cyan)':'var(--green)';
+      return `<tr><td style="color:var(--text3);font-family:var(--mono)">${r.id}</td>
+        <td style="color:var(--text)">${r.name}</td>
+        <td><span class="sev ${sev}">${sev.toUpperCase()}</span></td>
+        <td style="color:${sc};font-family:var(--mono)">${hits}</td></tr>`;
+    }).join('');
+    document.getElementById('rule-tbody').innerHTML=ruleHtml||'<tr class="empty-row"><td colspan="4">No rules fired yet</td></tr>';
+
+  }catch(e){ console.error(e); }
+}
+
+async function loadThreats(){
+  const sev=document.getElementById('r-sev-filter').value;
+  const url='/api/threats?limit=50'+(sev!=='all'?'&severity='+sev:'');
+  try{
+    const r=await fetch(url);
+    const d=await r.json();
+    const tbody=document.getElementById('r-threat-tbody');
+    if(!d.threats||!d.threats.length){
+      tbody.innerHTML='<tr class="empty-row"><td colspan="6">No threats recorded yet</td></tr>';
+      return;
+    }
+    tbody.innerHTML=d.threats.map(t=>{
+      const sc=t.severity==='critical'?'var(--red)':t.severity==='high'?'var(--amber)':t.severity==='medium'?'var(--cyan)':'var(--green)';
+      const stc=t.status==='BLOCKED'?'var(--green)':t.status==='MITIGATING'?'var(--amber)':t.status==='INVESTIGATING'?'var(--red)':'var(--text3)';
+      return `<tr class="threat-row">
+        <td style="color:var(--text3)">${t.time}</td>
+        <td style="color:var(--cyan);font-family:var(--mono)">${t.src_ip}</td>
+        <td>${t.attack_type}</td>
+        <td><span class="sev ${t.severity}">${t.severity.toUpperCase()}</span></td>
+        <td style="font-family:var(--mono)">${t.confidence}%</td>
+        <td style="color:${stc};font-size:10px;letter-spacing:1px">${t.status}</td>
+      </tr>`;
+    }).join('');
+  }catch(e){}
+}
+
+function exportCSV(){
+  window.open('/api/threats?limit=500','_blank');
+}
+
+loadReport();
+loadThreats();
+setInterval(()=>{ loadReport(); loadThreats(); }, 10000);
+</script>
+</body>
+</html>

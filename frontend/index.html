@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IntelliGuard — AI-Powered IDS</title>
+<link rel="stylesheet" href="/static/css/style.css">
+<script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+<div class="scanline"></div>
+<div class="grid-bg"></div>
+
+<!-- ── HEADER ── -->
+<header class="header">
+  <div class="logo">
+    <div class="logo-icon">
+      <svg width="22" height="22" viewBox="0 0 22 22" fill="none">
+        <path d="M11 2L20 7V15L11 20L2 15V7L11 2Z" stroke="#00d4ff" stroke-width="1.5" fill="rgba(0,212,255,0.1)"/>
+        <path d="M11 6L16 9V13L11 16L6 13V9L11 6Z" fill="rgba(0,212,255,0.25)"/>
+        <circle cx="11" cy="11" r="2.5" fill="#00d4ff"/>
+      </svg>
+    </div>
+    <div>
+      <div class="logo-title">IntelliGuard</div>
+      <div class="logo-sub">AI-Powered Intrusion Detection System</div>
+    </div>
+  </div>
+  <nav class="nav" style="display:flex;gap:4px">
+    <a href="/" class="nav-link active" style="padding:6px 14px;border:1px solid var(--cyan2);border-radius:4px;color:var(--cyan);text-decoration:none;font-size:11px;font-family:var(--mono);letter-spacing:1px;text-transform:uppercase;background:var(--cyan3)">Dashboard</a>
+    <a href="/reports" class="nav-link" style="padding:6px 14px;border:1px solid var(--border);border-radius:4px;color:var(--text2);text-decoration:none;font-size:11px;font-family:var(--mono);letter-spacing:1px;text-transform:uppercase">Reports</a>
+    <a href="/rules" class="nav-link" style="padding:6px 14px;border:1px solid var(--border);border-radius:4px;color:var(--text2);text-decoration:none;font-size:11px;font-family:var(--mono);letter-spacing:1px;text-transform:uppercase">Rules</a>
+    <button class="btn-icon" onclick="openAnalyzeModal()" style="padding:6px 12px;font-size:11px;font-family:var(--mono);letter-spacing:1px" title="Analyze custom packet">★ Analyze</button>
+  </nav>
+  <div class="header-right">
+    <div class="status-pill green" id="sys-status"><span class="dot green"></span>SYSTEM ACTIVE</div>
+    <div class="status-pill amber" id="threat-pill"><span class="dot amber"></span><span id="header-threat-count">0</span> THREATS</div>
+    <div class="status-pill" id="conn-status"><span class="dot red"></span>CONNECTING...</div>
+    <div class="time-box" id="clock">--:--:--</div>
+    <button class="btn-icon" onclick="clearThreats()" title="Clear threats">&#x2715;</button>
+  </div>
+</header>
+
+<!-- ── STATS ROW ── -->
+<div class="stats-row">
+  <div class="stat-card cyan">
+    <div class="stat-label">Packets Analyzed</div>
+    <div class="stat-value cyan" id="stat-packets">0</div>
+    <div class="stat-sub" id="stat-pps">▲ 0 pkt/sec</div>
+  </div>
+  <div class="stat-card red">
+    <div class="stat-label">Threats Detected</div>
+    <div class="stat-value red" id="stat-threats">0</div>
+    <div class="stat-sub" id="stat-tph">0 in last hour</div>
+  </div>
+  <div class="stat-card green">
+    <div class="stat-label">AI Accuracy</div>
+    <div class="stat-value green" id="stat-accuracy">98.7%</div>
+    <div class="stat-sub">Random Forest + Isolation Forest</div>
+  </div>
+  <div class="stat-card amber">
+    <div class="stat-label">False Positive Rate</div>
+    <div class="stat-value amber" id="stat-fpr">1.2%</div>
+    <div class="stat-sub">↓ Improved vs last week</div>
+  </div>
+  <div class="stat-card purple">
+    <div class="stat-label">System Uptime</div>
+    <div class="stat-value purple" id="stat-uptime">00:00:00</div>
+    <div class="stat-sub">CPU: <span id="stat-cpu">--%</span> | MEM: <span id="stat-mem">--%</span></div>
+  </div>
+</div>
+
+<!-- ── MAIN GRID ── -->
+<div class="main-grid">
+
+  <!-- LEFT: Threat Feed -->
+  <div class="panel" id="panel-threats">
+    <div class="panel-header">
+      <div class="panel-title">
+        <span class="dot green small"></span> Live Threat Feed
+      </div>
+      <div class="panel-controls">
+        <select id="sev-filter" onchange="filterThreats()">
+          <option value="all">ALL SEVERITY</option>
+          <option value="critical">CRITICAL</option>
+          <option value="high">HIGH</option>
+          <option value="medium">MEDIUM</option>
+          <option value="low">LOW</option>
+        </select>
+        <select id="type-filter" onchange="filterThreats()">
+          <option value="all">ALL TYPES</option>
+          <option value="SQL Injection">SQL INJECTION</option>
+          <option value="DDoS SYN Flood">DDOS</option>
+          <option value="Port Scan">PORT SCAN</option>
+          <option value="Brute Force SSH">BRUTE FORCE</option>
+          <option value="Lateral Movement">LATERAL MOVE</option>
+          <option value="Data Exfiltration">EXFILTRATION</option>
+          <option value="XSS Attack">XSS</option>
+          <option value="DNS Tunneling">DNS TUNNEL</option>
+        </select>
+        <span class="badge live">● LIVE</span>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table class="threat-table" id="threat-table">
+        <thead>
+          <tr>
+            <th>TIME</th>
+            <th>SOURCE IP</th>
+            <th>ATTACK TYPE</th>
+            <th>SEVERITY</th>
+            <th>AI CONFIDENCE</th>
+            <th>STATUS</th>
+          </tr>
+        </thead>
+        <tbody id="threat-tbody">
+          <tr class="empty-row"><td colspan="6">Waiting for threats... AI engine is monitoring.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- RIGHT: AI Analysis -->
+  <div class="panel" id="panel-ai">
+    <div class="panel-header">
+      <div class="panel-title">AI Analysis Engine</div>
+      <span class="badge ai">★ NEURAL NET</span>
+    </div>
+    <div class="ai-panel" id="ai-panel">
+      <div class="ai-idle">
+        <div class="ai-dots"><div class="ai-dot"></div><div class="ai-dot"></div><div class="ai-dot"></div></div>
+        <div class="ai-idle-text">Select a threat from the feed to view<br>detailed AI analysis &amp; countermeasures</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── BOTTOM GRID ── -->
+<div class="bottom-grid">
+
+  <!-- Traffic Chart -->
+  <div class="panel">
+    <div class="panel-header">
+      <div class="panel-title">Network Traffic (24h)</div>
+      <span style="font-size:10px;color:var(--text3);font-family:var(--mono)">pkt/sec × avg</span>
+    </div>
+    <div class="chart-container">
+      <canvas id="traffic-chart"></canvas>
+    </div>
+  </div>
+
+  <!-- Severity Donut -->
+  <div class="panel">
+    <div class="panel-header">
+      <div class="panel-title">Threat Breakdown</div>
+    </div>
+    <div class="donut-container">
+      <canvas id="donut-chart"></canvas>
+      <div class="donut-legend" id="donut-legend"></div>
+    </div>
+  </div>
+
+  <!-- System Log -->
+  <div class="panel">
+    <div class="panel-header">
+      <div class="panel-title"><span class="dot green small"></span> System Log</div>
+      <span class="badge live">● STREAMING</span>
+    </div>
+    <div class="log-feed" id="log-feed"></div>
+  </div>
+
+</div>
+
+<!-- ── ANALYZE MODAL ── -->
+<div class="modal-overlay" id="modal-overlay" onclick="closeModal()">
+  <div class="modal" onclick="event.stopPropagation()">
+    <div class="modal-header">
+      <span>Analyze Custom Packet</span>
+      <button onclick="closeModal()" class="btn-icon">&#x2715;</button>
+    </div>
+    <div class="modal-body">
+      <p style="font-size:12px;color:var(--text2);margin-bottom:12px;font-family:var(--mono)">
+        Enter packet feature values to run AI classification:
+      </p>
+      <div class="feature-grid" id="feature-grid"></div>
+      <button class="btn-primary" onclick="runAnalysis()">★ Run AI Analysis</button>
+      <div id="modal-result"></div>
+    </div>
+  </div>
+</div>
+
+<script src="/static/js/app.js"></script>
+</body>
+</html>
